@@ -56,6 +56,8 @@ interface AimrState extends SyncedData {
   syncedAt: number | null;
   /** Results day: Home turns gold until this time (end of the day the student beat their target). */
   celebrateUntil: number | null;
+  /** The semester (index) whose result earned the gold. Gold shows only while it is the latest one finished. */
+  celebrateSemester: number | null;
   /** Replaces the data with what the account holds (sign-in on a new phone, or newer elsewhere). */
   applySynced: (data: SyncedData, at: number) => void;
   markSynced: (at: number) => void;
@@ -77,7 +79,7 @@ interface AimrState extends SyncedData {
   /** Sets (or with null, clears) the credit hours planned for a semester. */
   setPlannedCredits: (semester: number, credits: number | null) => void;
   /** The current semester is over and its results are entered: move to the next semester. */
-  advanceSemester: () => void;
+  advanceSemester: (beatTarget?: boolean) => void;
   reset: () => void;
 }
 
@@ -96,14 +98,19 @@ function endOfToday(): number {
 /** True on the day a student beat their semester target: the gradient turns gold. */
 export function useCelebrating(): boolean {
   const until = useAimr((s) => s.celebrateUntil);
+  const sem = useAimr((s) => s.celebrateSemester);
+  const profile = useAimr((s) => s.profile);
+  // The gold belongs to one semester's result: the one finished most recently.
+  const latestFinished = profile ? ((profile.currentLevel - profile.entryLevel) / 100) * 2 + (profile.currentSemester - 1) - 1 : -1;
+  const valid = until !== null && sem !== null && sem === latestFinished;
   return useSyncExternalStore(
     (notify) => {
       // Re-check at the moment the celebration ends (midnight), so the card turns back by itself.
-      if (until === null || until <= Date.now()) return () => {};
+      if (!valid || until <= Date.now()) return () => {};
       const t = setTimeout(notify, until - Date.now() + 50);
       return () => clearTimeout(t);
     },
-    () => until !== null && until > Date.now(),
+    () => valid && until > Date.now(),
     () => false,
   );
 }
@@ -133,6 +140,7 @@ export const useAimr = create<AimrState>()(
       updatedAt: 0,
       syncedAt: null,
       celebrateUntil: null,
+      celebrateSemester: null,
       applySynced: (data, at) => rawSet({ ...pickSynced(data), updatedAt: at, syncedAt: at }),
       markSynced: (at) => rawSet({ syncedAt: at }),
       setProfile: (profile) => set({ profile }),
@@ -165,7 +173,8 @@ export const useAimr = create<AimrState>()(
             overrides,
             plannedCredits,
             profile: next,
-            celebrateUntil: beatTarget ? endOfToday() : s.celebrateUntil,
+            celebrateUntil: beatTarget ? endOfToday() : null,
+            celebrateSemester: beatTarget ? semester : null,
           };
         }),
       setTarget: (target100) => set({ target100, overrides: {} }),
@@ -176,7 +185,7 @@ export const useAimr = create<AimrState>()(
           else plannedCredits[semester] = credits;
           return { plannedCredits };
         }),
-      advanceSemester: () =>
+      advanceSemester: (beatTarget = false) =>
         set((s) => {
           if (!s.profile) return {};
           const p = s.profile;
@@ -186,7 +195,15 @@ export const useAimr = create<AimrState>()(
           const plannedCredits = { ...s.plannedCredits };
           delete plannedCredits[index];
           // This semester's registered courses and CA marks belong to the semester that just ended.
-          return { profile: nextSemester(p), currentCourses: [], overrides, plannedCredits };
+          return {
+            profile: nextSemester(p),
+            currentCourses: [],
+            overrides,
+            plannedCredits,
+            // Gold only for the semester just finished, and only if it met its target.
+            celebrateUntil: beatTarget ? endOfToday() : null,
+            celebrateSemester: beatTarget ? index : null,
+          };
         }),
       setOverride: (semester, t) =>
         set((s) => {
@@ -195,7 +212,7 @@ export const useAimr = create<AimrState>()(
           else overrides[semester] = t;
           return { overrides };
         }),
-      reset: () => rawSet({ ...initial, updatedAt: Date.now(), syncedAt: null, celebrateUntil: null }),
+      reset: () => rawSet({ ...initial, updatedAt: Date.now(), syncedAt: null, celebrateUntil: null, celebrateSemester: null }),
       };
     },
     {

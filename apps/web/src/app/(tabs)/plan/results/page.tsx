@@ -1,10 +1,10 @@
 "use client";
 
-import { formatGpa, tally } from "@aimr/engine";
+import { atLeast, formatGpa, tally } from "@aimr/engine";
 import { CircleCheck, Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Badge, Button, ButtonLink, Card, PageHeader, inputClass } from "@/components/ui";
-import { RULES, completedSemesters, semesterLabel, summarise, toResults, totalSemesters } from "@/lib/academic";
+import { RULES, completedSemesters, fmt100, semesterLabel, summarise, toResults, totalSemesters } from "@/lib/academic";
 import { newId, useAimr, type StoredCourse } from "@/lib/store";
 
 const GRADES = RULES.grades.map((g) => g.grade);
@@ -84,7 +84,14 @@ function CourseRow({ c }: { c: StoredCourse }) {
 }
 
 /** The semester the student is in now: add its grades when results are out, then move on. */
-function CurrentSemester({ onFinished }: { onFinished: (label: string) => void }) {
+interface Finished {
+  label: string;
+  gpa: string;
+  target100?: number;
+  beat: boolean;
+}
+
+function CurrentSemester({ target100, onFinished }: { target100?: number; onFinished: (f: Finished) => void }) {
   const profile = useAimr((s) => s.profile)!;
   const courses = useAimr((s) => s.courses);
   const advance = useAimr((s) => s.advanceSemester);
@@ -130,9 +137,11 @@ function CurrentSemester({ onFinished }: { onFinished: (label: string) => void }
             </Button>
             <Button
               onClick={() => {
-                advance();
+                // Compared exactly, like the rest of the engine: gold only when the target is met.
+                const beat = target100 !== undefined && t.credits > 0 && atLeast(t, target100);
+                advance(beat);
                 setConfirming(false);
-                onFinished(label);
+                onFinished({ label, gpa: formatGpa(t), target100, beat });
               }}
             >
               Yes, move on
@@ -148,7 +157,7 @@ function CurrentSemester({ onFinished }: { onFinished: (label: string) => void }
 export default function Results() {
   const { profile, courses, currentCourses, target100, overrides, plannedCredits } = useAimr();
   const s = summarise(profile!, courses, currentCourses, target100, overrides, plannedCredits);
-  const [finished, setFinished] = useState<string | null>(null);
+  const [finished, setFinished] = useState<Finished | null>(null);
 
   return (
     <>
@@ -169,9 +178,19 @@ export default function Results() {
       </div>
 
       {finished && (
-        <p className="mb-4 flex items-start gap-2 rounded-2xl bg-[#e3f3ee] p-4 text-[15px] text-good" role="status">
+        <p
+          className={`mb-4 flex items-start gap-2 rounded-2xl p-4 text-[15px] leading-relaxed ${finished.beat ? "bg-[#f6ecd9] text-[#7a4d14]" : "bg-[#e4eef8] text-push"}`}
+          role="status"
+        >
           <CircleCheck className="mt-0.5 size-5 shrink-0" aria-hidden />
-          {finished} is saved. Your CGPA and plan are updated.
+          <span>
+            {finished.label} is saved: GPA {finished.gpa}.{" "}
+            {finished.target100 === undefined
+              ? "Your CGPA is updated."
+              : finished.beat
+                ? `You beat your target of ${fmt100(finished.target100)}. That extra is a buffer for the semesters ahead.`
+                : `Your target was ${fmt100(finished.target100)}. Your remaining targets have been re-spread so your goal is still within reach.`}
+          </span>
         </p>
       )}
 
@@ -192,7 +211,7 @@ export default function Results() {
             <AddCourse semester={sem.index} />
           </Card>
         ))}
-        <CurrentSemester onFinished={setFinished} />
+        <CurrentSemester target100={s.plan?.semesters[0]?.target100} onFinished={setFinished} />
       </div>
 
       <ButtonLink href="/plan/import" variant="secondary" className="mt-5 w-full">
