@@ -10,11 +10,11 @@ const CLASS_TARGETS = RULES.classes.filter((c) => c.min100 >= 200);
 
 export default function Target() {
   const router = useRouter();
-  const { profile, courses, currentCourses, target100, overrides, setTarget } = useAimr();
+  const { profile, courses, currentCourses, target100, overrides, setTarget, plannedCredits } = useAimr();
   const [value, setValue] = useState<number>(target100 ?? 360);
   const [exact, setExact] = useState(!CLASS_TARGETS.some((c) => c.min100 === (target100 ?? 360)));
   const valid = value >= 100 && value <= 400;
-  const preview = summarise(profile!, courses, currentCourses, valid ? value : null, overrides).plan;
+  const preview = summarise(profile!, courses, currentCourses, valid ? value : null, overrides, plannedCredits).plan;
 
   return (
     <div className="lg:max-w-2xl">

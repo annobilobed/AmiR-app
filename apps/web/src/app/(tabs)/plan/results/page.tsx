@@ -1,9 +1,10 @@
 "use client";
 
-import { Plus, Trash2 } from "lucide-react";
+import { formatGpa, tally } from "@aimr/engine";
+import { CircleCheck, Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Badge, Button, ButtonLink, Card, PageHeader, inputClass } from "@/components/ui";
-import { RULES, summarise } from "@/lib/academic";
+import { RULES, completedSemesters, semesterLabel, summarise, toResults, totalSemesters } from "@/lib/academic";
 import { newId, useAimr, type StoredCourse } from "@/lib/store";
 
 const GRADES = RULES.grades.map((g) => g.grade);
@@ -82,15 +83,78 @@ function CourseRow({ c }: { c: StoredCourse }) {
   );
 }
 
+/** The semester the student is in now: add its grades when results are out, then move on. */
+function CurrentSemester({ onFinished }: { onFinished: (label: string) => void }) {
+  const profile = useAimr((s) => s.profile)!;
+  const courses = useAimr((s) => s.courses);
+  const advance = useAimr((s) => s.advanceSemester);
+  const [confirming, setConfirming] = useState(false);
+  const index = completedSemesters(profile);
+  if (index >= totalSemesters(profile)) return null;
+  const label = semesterLabel(profile, index);
+  const mine = courses.filter((c) => c.semester === index);
+  const t = tally(toResults(mine), { ...RULES, resitRule: "both" });
+  const isLast = index + 1 >= totalSemesters(profile);
+  const nextLabel = isLast ? "graduation" : semesterLabel(profile, index + 1);
+
+  return (
+    <Card className="ring-2 ring-brand-purple/40">
+      <div className="mb-1 flex items-baseline justify-between gap-2">
+        <h2 className="font-display font-semibold">
+          {label} <Badge tone="push">This semester</Badge>
+        </h2>
+        <span className="shrink-0 whitespace-nowrap text-sm text-ink-soft">{t.credits ? `GPA ${formatGpa(t)}` : ""}</span>
+      </div>
+      <p className="text-sm leading-relaxed text-ink-soft">Results out for this semester? Add your grades here, then tap the button below.</p>
+      {mine.length > 0 && (
+        <ul className="mt-2 divide-y divide-line">
+          {mine.map((c) => (
+            <CourseRow key={c.id} c={c} />
+          ))}
+        </ul>
+      )}
+      <AddCourse semester={index} />
+      {!confirming ? (
+        <Button variant="secondary" className="mt-4 w-full" disabled={mine.length === 0} onClick={() => setConfirming(true)}>
+          <CircleCheck className="size-5" aria-hidden />
+          This semester is finished
+        </Button>
+      ) : (
+        <div className="mt-4 rounded-2xl bg-[#efeef8] p-4" role="alertdialog" aria-label="Finish this semester">
+          <p className="text-[15px] leading-relaxed">
+            Save these {mine.length} result{mine.length === 1 ? "" : "s"} and move to <strong>{nextLabel}</strong>? Your CGPA and plan will update.
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <Button variant="secondary" onClick={() => setConfirming(false)}>
+              Not yet
+            </Button>
+            <Button
+              onClick={() => {
+                advance();
+                setConfirming(false);
+                onFinished(label);
+              }}
+            >
+              Yes, move on
+            </Button>
+          </div>
+        </div>
+      )}
+      {mine.length === 0 && <p className="mt-2 text-center text-[13px] text-ink-muted">Add at least one course to finish the semester.</p>}
+    </Card>
+  );
+}
+
 export default function Results() {
-  const { profile, courses, currentCourses, target100, overrides } = useAimr();
-  const s = summarise(profile!, courses, currentCourses, target100, overrides);
+  const { profile, courses, currentCourses, target100, overrides, plannedCredits } = useAimr();
+  const s = summarise(profile!, courses, currentCourses, target100, overrides, plannedCredits);
+  const [finished, setFinished] = useState<string | null>(null);
 
   return (
     <>
       <PageHeader
         title="Your results"
-        subtitle="Add the courses and grades from your past result slips. Your CGPA updates as you type."
+        subtitle="Add the courses and grades from your result slips, including this semester's when they're out. Your CGPA updates as you type."
         back="/plan"
       />
       <div className="mb-5 flex items-center justify-between rounded-3xl bg-white p-5 ring-1 ring-line">
@@ -104,10 +168,11 @@ export default function Results() {
         </div>
       </div>
 
-      {s.semesters.length === 0 && (
-        <Card>
-          <p className="text-ink-soft">You&apos;re in your first semester, so there are no past results yet.</p>
-        </Card>
+      {finished && (
+        <p className="mb-4 flex items-start gap-2 rounded-2xl bg-[#e3f3ee] p-4 text-[15px] text-good" role="status">
+          <CircleCheck className="mt-0.5 size-5 shrink-0" aria-hidden />
+          {finished} is saved. Your CGPA and plan are updated.
+        </p>
       )}
 
       <div className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5 lg:space-y-0">
@@ -127,6 +192,7 @@ export default function Results() {
             <AddCourse semester={sem.index} />
           </Card>
         ))}
+        <CurrentSemester onFinished={setFinished} />
       </div>
 
       <ButtonLink href="/plan/import" variant="secondary" className="mt-5 w-full">

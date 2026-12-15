@@ -1,12 +1,81 @@
 "use client";
 
-import { ChevronRight, ClipboardList, Target } from "lucide-react";
+import { ChevronRight, ClipboardList, Pencil, Target } from "lucide-react";
 import Link from "next/link";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Badge, ButtonLink, Card, PageHeader, SectionTitle } from "@/components/ui";
 import { FEASIBILITY_COPY, fmt100, summarise } from "@/lib/academic";
 import { useAimr } from "@/lib/store";
 
-function Row({ label, value, bar, kind, note }: { label: string; value: string; bar: number; kind: "past" | "plan"; note?: string }) {
+/** Credit hours for a future semester, with an inline editor. */
+function CreditsControl({ index, label, credits, custom }: { index: number; label: string; credits: number; custom: boolean }) {
+  const setPlannedCredits = useAimr((s) => s.setPlannedCredits);
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(String(credits));
+  const n = Number(value);
+  const valid = Number.isInteger(n) && n >= 1 && n <= 36;
+
+  function save(e: FormEvent) {
+    e.preventDefault();
+    if (!valid) return;
+    setPlannedCredits(index, n);
+    setEditing(false);
+  }
+
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setValue(String(credits));
+          setEditing(true);
+        }}
+        className="-ml-1 inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg px-1 text-[13px] text-ink-muted transition-colors hover:bg-[#efeef8] hover:text-brand-purple"
+        aria-label={`Change credit hours for ${label}, now ${credits}`}
+      >
+        {credits} credits{custom ? " (your choice)" : ""}
+        <Pencil className="size-3.5" aria-hidden />
+      </button>
+    );
+  }
+  return (
+    <form onSubmit={save} className="mt-1 flex flex-wrap items-center gap-2" aria-label={`Credit hours for ${label}`}>
+      <input
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={36}
+        autoFocus
+        aria-label="Credit hours"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        className="h-10 w-20 rounded-xl bg-white px-2 text-center text-base ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-brand-purple"
+      />
+      <span className="text-sm text-ink-soft">credits</span>
+      <button type="submit" disabled={!valid} className="h-10 cursor-pointer rounded-xl bg-brand-purple px-3 text-sm font-semibold text-white disabled:opacity-50">
+        Save
+      </button>
+      {custom && (
+        <button
+          type="button"
+          onClick={() => {
+            setPlannedCredits(index, null);
+            setEditing(false);
+          }}
+          className="h-10 cursor-pointer rounded-xl px-2 text-sm font-semibold text-brand-purple hover:bg-[#efeef8]"
+        >
+          Use usual
+        </button>
+      )}
+      <button type="button" onClick={() => setEditing(false)} className="h-10 cursor-pointer rounded-xl px-2 text-sm text-ink-muted hover:bg-[#efeef8]">
+        Cancel
+      </button>
+      {!valid && <span className="w-full text-[13px] text-warn">Enter a whole number from 1 to 36.</span>}
+    </form>
+  );
+}
+
+function Row({ label, value, bar, kind, note, extra }: { label: string; value: string; bar: number; kind: "past" | "plan"; note?: string; extra?: ReactNode }) {
   return (
     <li className="py-2.5">
       <div className="mb-1.5 flex items-baseline justify-between gap-3 text-sm">
@@ -22,6 +91,7 @@ function Row({ label, value, bar, kind, note }: { label: string; value: string; 
           style={{ width: `${Math.max(2, Math.min(100, (bar / 4) * 100))}%` }}
         />
       </div>
+      {extra}
     </li>
   );
 }
@@ -40,8 +110,8 @@ function LinkRow({ href, icon: Icon, title, text }: { href: string; icon: typeof
 }
 
 export default function PlanPage() {
-  const { profile, courses, currentCourses, target100, overrides } = useAimr();
-  const s = summarise(profile!, courses, currentCourses, target100, overrides);
+  const { profile, courses, currentCourses, target100, overrides, plannedCredits } = useAimr();
+  const s = summarise(profile!, courses, currentCourses, target100, overrides, plannedCredits);
   const p = s.plan;
 
   return (
@@ -102,13 +172,15 @@ export default function PlanPage() {
                 bar={t ? t.target100 / 100 : 0}
                 kind="plan"
                 note={i === 0 ? "now" : t?.overridden ? "your choice" : undefined}
+                extra={<CreditsControl index={r.index} label={r.label} credits={r.credits} custom={r.customCredits} />}
               />
             );
           })}
         </ul>
         {p && p.semesters.length > 1 && (
           <p className="mt-3 text-[13px] leading-relaxed text-ink-muted">
-            Targets are a little higher in earlier semesters, so you build a buffer while courses are lighter.
+            Targets are a little higher in earlier semesters, so you build a buffer while courses are lighter. Tap a
+            semester&apos;s credits to change them; your plan updates straight away.
           </p>
         )}
       </Card>

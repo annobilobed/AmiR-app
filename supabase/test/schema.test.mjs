@@ -37,6 +37,7 @@ const state = {
   profile: { name: "Ama", university: "ucc", programme: "BSc Economics", entryLevel: 100, programmeYears: 4, currentLevel: 200, currentSemester: 1, creditsPerSemester: 18 },
   target100: 360,
   overrides: { 3: 340 },
+  plannedCredits: { 4: 21 },
   courses: [
     { id: "c1", semester: 0, code: "ECO 101", credits: 3, grade: "A" },
     { id: "c2", semester: 0, code: "MTH 101", credits: 3, grade: "B+", excluded: false },
@@ -58,6 +59,7 @@ test("a student saves and loads their state in the app's shape", async () => {
   assert.deepEqual(s.profile, state.profile);
   assert.equal(s.target100, 360);
   assert.deepEqual(s.overrides, { 3: 340 });
+  assert.deepEqual(s.plannedCredits, { 4: 21 });
   assert.deepEqual(s.courses.map((c) => [c.id, c.code, c.grade, c.excluded]), [["c1", "ECO 101", "A", false], ["c2", "MTH 101", "B+", false]]);
   assert.deepEqual(s.currentCourses.map((c) => [c.id, c.targetGrade, c.caEarned, c.caAssessed]), [["k1", "A", 30, 36], ["k2", null, null, null]]);
   assert.ok(s.updatedAt);

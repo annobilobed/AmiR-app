@@ -28,6 +28,7 @@ const data = (code: string): SyncedData => ({
   currentCourses: [],
   target100: 360,
   overrides: {},
+  plannedCredits: {},
 });
 const signIn = () => __test.update({ session: { user: { id: "u1", email: "a@b.c" } } as never, status: "signed-out", remote: null });
 

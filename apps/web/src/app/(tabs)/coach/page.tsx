@@ -37,6 +37,9 @@ export default function Coach() {
         <ButtonLink href="/account" variant="secondary" className="mt-3 w-full">
           Account and backup
         </ButtonLink>
+        <ButtonLink href="/onboarding" variant="secondary" className="mt-2 w-full">
+          Edit my details
+        </ButtonLink>
         <button
           className="mt-3 min-h-11 cursor-pointer font-semibold text-warn"
           onClick={() => {

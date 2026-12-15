@@ -45,6 +45,8 @@ export interface SyncedData {
   currentCourses: CurrentCourse[];
   target100: number | null;
   overrides: Record<number, number>;
+  /** Credit hours the student plans for a future semester, keyed by semester index. */
+  plannedCredits: Record<number, number>;
 }
 
 interface AimrState extends SyncedData {
@@ -72,10 +74,18 @@ interface AimrState extends SyncedData {
   finishSemester: (semester: number, grades: Record<string, string>, beatTarget?: boolean) => void;
   setTarget: (t: number | null) => void;
   setOverride: (semester: number, t: number | null) => void;
+  /** Sets (or with null, clears) the credit hours planned for a semester. */
+  setPlannedCredits: (semester: number, credits: number | null) => void;
+  /** The current semester is over and its results are entered: move to the next semester. */
+  advanceSemester: () => void;
   reset: () => void;
 }
 
-const initial: SyncedData = { profile: null, courses: [], currentCourses: [], target100: null, overrides: {} };
+const initial: SyncedData = { profile: null, courses: [], currentCourses: [], target100: null, overrides: {}, plannedCredits: {} };
+
+function nextSemester(p: Profile): Profile {
+  return p.currentSemester === 1 ? { ...p, currentSemester: 2 } : { ...p, currentSemester: 1, currentLevel: p.currentLevel + 100 };
+}
 
 function endOfToday(): number {
   const d = new Date();
@@ -99,7 +109,14 @@ export function useCelebrating(): boolean {
 }
 
 export function pickSynced(s: SyncedData): SyncedData {
-  return { profile: s.profile, courses: s.courses, currentCourses: s.currentCourses, target100: s.target100, overrides: s.overrides };
+  return {
+    profile: s.profile,
+    courses: s.courses,
+    currentCourses: s.currentCourses,
+    target100: s.target100,
+    overrides: s.overrides,
+    plannedCredits: s.plannedCredits ?? {},
+  };
 }
 
 export const useAimr = create<AimrState>()(
@@ -137,22 +154,40 @@ export const useAimr = create<AimrState>()(
           const added: StoredCourse[] = s.currentCourses
             .filter((c) => grades[c.id])
             .map((c) => ({ id: newId(), semester, code: c.code, credits: c.credits, grade: grades[c.id]! }));
-          const p = s.profile;
-          const next =
-            p.currentSemester === 1
-              ? { ...p, currentSemester: 2 as const }
-              : { ...p, currentSemester: 1 as const, currentLevel: p.currentLevel + 100 };
+          const next = nextSemester(s.profile);
           const overrides = { ...s.overrides };
           delete overrides[semester];
+          const plannedCredits = { ...s.plannedCredits };
+          delete plannedCredits[semester];
           return {
             courses: [...s.courses.filter((c) => c.semester !== semester), ...added],
             currentCourses: [],
             overrides,
+            plannedCredits,
             profile: next,
             celebrateUntil: beatTarget ? endOfToday() : s.celebrateUntil,
           };
         }),
       setTarget: (target100) => set({ target100, overrides: {} }),
+      setPlannedCredits: (semester, credits) =>
+        set((s) => {
+          const plannedCredits = { ...s.plannedCredits };
+          if (credits === null) delete plannedCredits[semester];
+          else plannedCredits[semester] = credits;
+          return { plannedCredits };
+        }),
+      advanceSemester: () =>
+        set((s) => {
+          if (!s.profile) return {};
+          const p = s.profile;
+          const index = ((p.currentLevel - p.entryLevel) / 100) * 2 + (p.currentSemester - 1);
+          const overrides = { ...s.overrides };
+          delete overrides[index];
+          const plannedCredits = { ...s.plannedCredits };
+          delete plannedCredits[index];
+          // This semester's registered courses and CA marks belong to the semester that just ended.
+          return { profile: nextSemester(p), currentCourses: [], overrides, plannedCredits };
+        }),
       setOverride: (semester, t) =>
         set((s) => {
           const overrides = { ...s.overrides };
@@ -165,12 +200,14 @@ export const useAimr = create<AimrState>()(
     },
     {
       name: "aimr",
-      version: 2,
+      version: 3,
       storage: createJSONStorage(() => localStorage),
       migrate: (old, version) => {
         const s = old as Partial<AimrState>;
-        if (version < 2) return { ...s, updatedAt: Date.now(), syncedAt: null } as AimrState;
-        return s as AimrState;
+        let m = { ...s } as AimrState;
+        if (version < 2) m = { ...m, updatedAt: Date.now(), syncedAt: null };
+        if (version < 3) m = { ...m, plannedCredits: m.plannedCredits ?? {} };
+        return m;
       },
     },
   ),

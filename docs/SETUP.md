@@ -8,7 +8,7 @@ data on each student's phone.
 1. Go to <https://vercel.com/new> and sign in with GitHub.
 2. Import the **AmiR-app** repository.
 3. Next to **Root Directory**, click **Edit** and choose `apps/web`.
-4. Click **Deploy**. After about 2 minutes you get an address such as `https://amir-app.vercel.app`.
+4. Click **Deploy**. After about 2 minutes you get an address such as `https://myaimr.vercel.app`.
 
 ## 2. Add the PostgreSQL database (Supabase)
 
@@ -20,13 +20,16 @@ data on each student's phone.
 3. Open the new database in Supabase (Vercel shows a link), go to **SQL Editor**, click **New query**,
    paste the whole of [`supabase/migrations/20261127000000_init.sql`](../supabase/migrations/20261127000000_init.sql)
    and click **Run**. It should say *Success. No rows returned*.
+4. Click **New query** again and do the same with
+   [`supabase/migrations/20261215000000_planned_credits.sql`](../supabase/migrations/20261215000000_planned_credits.sql)
+   (credit hours per semester). Always run the files in date order; each one only once.
 
 ## 3. Tell Supabase your web address
 
 In Supabase: **Authentication → URL Configuration**
 
-- **Site URL:** your Vercel address, e.g. `https://amir-app.vercel.app`
-- **Redirect URLs:** add `https://amir-app.vercel.app/account`
+- **Site URL:** your Vercel address, e.g. `https://myaimr.vercel.app`
+- **Redirect URLs:** add `https://myaimr.vercel.app/account`
 
 ## 4. Show the sign-in code in emails (optional, recommended)
 

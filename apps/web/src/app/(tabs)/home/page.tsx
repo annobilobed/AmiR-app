@@ -7,9 +7,9 @@ import { FEASIBILITY_COPY, fmt100, semesterLabel, completedSemesters, summarise 
 import { useAimr, useCelebrating } from "@/lib/store";
 
 export default function Home() {
-  const { profile, courses, currentCourses, target100, overrides } = useAimr();
+  const { profile, courses, currentCourses, target100, overrides, plannedCredits } = useAimr();
   const p = profile!;
-  const s = summarise(p, courses, currentCourses, target100, overrides);
+  const s = summarise(p, courses, currentCourses, target100, overrides, plannedCredits);
   const now = s.plan?.semesters[0];
   const greeting = p.name ? `Hi, ${p.name}` : "Welcome back";
   const gold = useCelebrating();

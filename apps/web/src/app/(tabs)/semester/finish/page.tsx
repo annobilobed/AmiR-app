@@ -46,8 +46,8 @@ function message(o: Outcome, highestClass?: string, status?: string) {
 }
 
 export default function Finish() {
-  const { profile, courses, currentCourses, target100, overrides, finishSemester } = useAimr();
-  const s = summarise(profile!, courses, currentCourses, target100, overrides);
+  const { profile, courses, currentCourses, target100, overrides, finishSemester, plannedCredits } = useAimr();
+  const s = summarise(profile!, courses, currentCourses, target100, overrides, plannedCredits);
   const [grades, setGrades] = useState<Record<string, string>>(() =>
     Object.fromEntries(currentCourses.map((c) => [c.id, ""])),
   );

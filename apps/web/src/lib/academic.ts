@@ -43,7 +43,9 @@ export interface Summary {
   next: { name: string; gap: string } | null;
   semesters: { index: number; label: string; tally: Tally; gpa: string; courses: StoredCourse[] }[];
   plan: PlanResult | null;
-  remaining: (RemainingSemester & { index: number; label: string })[];
+  remaining: (RemainingSemester & { index: number; label: string; customCredits: boolean })[];
+  /** Credits used for a future semester the student has not set: the average of past semesters. */
+  defaultCredits: number;
 }
 
 export function summarise(
@@ -52,6 +54,7 @@ export function summarise(
   currentCourses: CurrentCourse[],
   target100: number | null,
   overrides: Record<number, number>,
+  plannedCredits: Record<number, number> = {},
 ): Summary {
   const done = completedSemesters(p);
   const past = courses.filter((c) => c.semester < done);
@@ -72,11 +75,13 @@ export function summarise(
 
   const remaining = Array.from({ length: Math.max(0, totalSemesters(p) - done) }, (_, i) => {
     const index = done + i;
+    const planned = plannedCredits[index];
     return {
       index,
       label: semesterLabel(p, index),
       level: semesterLevel(p, index),
-      credits: i === 0 && currentCredits > 0 ? currentCredits : avgCredits,
+      credits: planned ?? (i === 0 && currentCredits > 0 ? currentCredits : avgCredits),
+      customCredits: planned !== undefined,
       override100: overrides[index],
     };
   });
@@ -91,6 +96,7 @@ export function summarise(
     next: record.credits && dist ? { name: dist.next.name, gap: dist.gap.toFixed(2) } : null,
     semesters,
     remaining,
+    defaultCredits: avgCredits,
     plan: target100 === null ? null : plan({ rules: RULES, current: record, target100, remaining }),
   };
 }

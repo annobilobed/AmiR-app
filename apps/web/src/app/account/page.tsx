@@ -303,6 +303,18 @@ export default function Account() {
         <SignIn />
       )}
 
+      {hydrated && profile && (
+        <Card className="mt-4">
+          <h2 className="font-display font-semibold">Your details</h2>
+          <p className="mt-1 text-sm leading-relaxed text-ink-soft">
+            {profile.programme || "Programme not set"} · Level {profile.currentLevel}, Semester {profile.currentSemester} · usually {profile.creditsPerSemester} credits
+          </p>
+          <Link href="/onboarding" className="mt-3 inline-flex min-h-11 items-center font-semibold text-brand-purple">
+            Edit my details →
+          </Link>
+        </Card>
+      )}
+
       {hydrated && <Backup />}
     </main>
   );

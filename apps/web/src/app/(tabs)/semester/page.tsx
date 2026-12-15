@@ -15,8 +15,8 @@ const KIND_COPY: Record<CombinationKind, { title: string; text: string }> = {
 };
 
 export default function Semester() {
-  const { profile, courses, currentCourses, target100, overrides, setCurrentCourses } = useAimr();
-  const s = summarise(profile!, courses, currentCourses, target100, overrides);
+  const { profile, courses, currentCourses, target100, overrides, setCurrentCourses, plannedCredits } = useAimr();
+  const s = summarise(profile!, courses, currentCourses, target100, overrides, plannedCredits);
   const [code, setCode] = useState("");
   const [credits, setCredits] = useState(3);
   const current = s.remaining[0];

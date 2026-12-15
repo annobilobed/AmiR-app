@@ -5,7 +5,7 @@ import { ImageUp, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Button, Card, Field, PageHeader, inputClass } from "@/components/ui";
-import { RULES, completedSemesters, semesterLabel } from "@/lib/academic";
+import { RULES, completedSemesters, semesterLabel, totalSemesters } from "@/lib/academic";
 import { newId, useAimr } from "@/lib/store";
 
 const GRADES = RULES.grades.map((g) => g.grade);
@@ -62,7 +62,9 @@ export default function ImportSlip() {
   const router = useRouter();
   const { profile, courses, upsertCourse } = useAimr();
   const done = completedSemesters(profile!);
-  const firstEmpty = Array.from({ length: done }, (_, i) => i).find((i) => !courses.some((c) => c.semester === i));
+  // Past semesters plus the current one, whose results may be out already.
+  const choices = Math.min(done + 1, totalSemesters(profile!));
+  const firstEmpty = Array.from({ length: Math.min(done + 1, totalSemesters(profile!)) }, (_, i) => i).find((i) => !courses.some((c) => c.semester === i));
   const [semester, setSemester] = useState(firstEmpty ?? Math.max(0, done - 1));
   const [state, setState] = useState<"idle" | "reading" | "review" | "error">("idle");
   const [progress, setProgress] = useState(0);
@@ -70,7 +72,7 @@ export default function ImportSlip() {
   const [preview, setPreview] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
-  if (done === 0) {
+  if (totalSemesters(profile!) === 0) {
     return (
       <div className="lg:max-w-2xl">
         <PageHeader title="Import a result slip" back="/plan/results" />
@@ -117,9 +119,10 @@ export default function ImportSlip() {
       <Card>
         <Field label="Which semester is this slip for?">
           <select className={inputClass} value={semester} onChange={(e) => setSemester(Number(e.target.value))} disabled={state === "reading"}>
-            {Array.from({ length: done }, (_, i) => (
+            {Array.from({ length: choices }, (_, i) => (
               <option key={i} value={i}>
                 {semesterLabel(profile!, i)}
+                {i === done ? " (this semester)" : ""}
               </option>
             ))}
           </select>
