@@ -43,7 +43,17 @@ Phase 1, free launch setup (product doc section 8.1). Working now:
   a phone and an account both hold data, backup file download and restore, account deletion.
   Switched on once the database is connected: see [docs/SETUP.md](docs/SETUP.md).
 
-Next: coaching and the Ask aimR assistant.
+- Semester review: what went well, where the points went, the fewest grade changes that would have
+  reached the target, subject patterns, what it means for the plan, next steps and an optional
+  private reflection (with a care note when health or personal issues come up).
+- Study timetable: lectures, commitments and the student's day in; a fair weekly study plan out
+  (a minimum for every course, more for harder ones, same-day lecture reviews, meals, sleep and a
+  rest day protected), with check-ins.
+- Weekly study streak (a forgiven rest week each semester, pauses for vacations or strikes) and
+  milestones that reward setup, consistency, growth and targets. Private, never compared.
+- "What do I need?" quick check on the welcome page, no signup.
+
+Next (needs an AI provider and key): reading timetable photos, the Ask aimR assistant, self-tests.
 
 ## Open questions to confirm with UCC before launch
 

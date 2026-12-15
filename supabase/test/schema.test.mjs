@@ -38,6 +38,7 @@ const state = {
   target100: 360,
   overrides: { 3: 340 },
   plannedCredits: { 4: 21 },
+  extras: { semesterTargets: { 0: 365 }, checkins: { "2026-W51": { "ECO 201-0-600": "done" } }, pauses: [] },
   courses: [
     { id: "c1", semester: 0, code: "ECO 101", credits: 3, grade: "A" },
     { id: "c2", semester: 0, code: "MTH 101", credits: 3, grade: "B+", excluded: false },
@@ -60,6 +61,8 @@ test("a student saves and loads their state in the app's shape", async () => {
   assert.equal(s.target100, 360);
   assert.deepEqual(s.overrides, { 3: 340 });
   assert.deepEqual(s.plannedCredits, { 4: 21 });
+  assert.deepEqual(s.extras.semesterTargets, { 0: 365 });
+  assert.equal(s.extras.checkins["2026-W51"]["ECO 201-0-600"], "done");
   assert.deepEqual(s.courses.map((c) => [c.id, c.code, c.grade, c.excluded]), [["c1", "ECO 101", "A", false], ["c2", "MTH 101", "B+", false]]);
   assert.deepEqual(s.currentCourses.map((c) => [c.id, c.targetGrade, c.caEarned, c.caAssessed]), [["k1", "A", 30, 36], ["k2", null, null, null]]);
   assert.ok(s.updatedAt);
@@ -103,6 +106,7 @@ test("bad data is rejected and nothing is half-saved", async () => {
   await assert.rejects(as(pg, A, () => save(pg, bad)));
   await assert.rejects(as(pg, A, () => save(pg, { ...state, currentCourses: [{ id: "k9", code: "ECO 205", credits: 3, caEarned: 40, caAssessed: 20 }] })));
   await assert.rejects(as(pg, A, () => save(pg, { ...state, target100: 450 })));
+  await assert.rejects(as(pg, A, () => save(pg, { ...state, extras: [1, 2] })), "extras must be an object");
   const s = await as(pg, A, () => load(pg));
   assert.equal(s.courses.length, 2, "the earlier good save is untouched");
 });

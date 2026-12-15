@@ -22,7 +22,9 @@ data on each student's phone.
    and click **Run**. It should say *Success. No rows returned*.
 4. Click **New query** again and do the same with
    [`supabase/migrations/20261215000000_planned_credits.sql`](../supabase/migrations/20261215000000_planned_credits.sql)
-   (credit hours per semester). Always run the files in date order; each one only once.
+   (credit hours per semester), then
+   [`supabase/migrations/20261216000000_extras.sql`](../supabase/migrations/20261216000000_extras.sql)
+   (semester reviews, study timetable, check-ins). Always run the files in date order; each one only once.
 
 ## 3. Tell Supabase your web address
 

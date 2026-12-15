@@ -1,5 +1,6 @@
 "use client";
 
+import type { Commitment, Difficulty, Lecture, StudyPrefs } from "@aimr/engine";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { useSyncExternalStore } from "react";
@@ -38,6 +39,50 @@ export interface CurrentCourse {
   caAssessed?: number;
 }
 
+export type CheckIn = "done" | "partly" | "skipped";
+
+export interface Timetable {
+  lectures: Lecture[];
+  commitments: Commitment[];
+  prefs: StudyPrefs;
+  /** Study minutes a week the student chose; null = aimR's suggestion. */
+  weeklyMinutes: number | null;
+  /** The student's own easy/medium/hard rating per course code (overrides aimR's suggestion). */
+  difficulty: Record<string, Difficulty>;
+}
+
+/** Everything beyond results and targets: history for reviews, the timetable, check-ins, pauses. */
+export interface Extras {
+  /** Each finished semester's GPA target at the time it finished (x100). */
+  semesterTargets: Record<number, number>;
+  /** Grades the student aimed for, per finished semester and course code. */
+  aimed: Record<number, Record<string, string>>;
+  /** CA performance (% of CA marks assessed) per finished semester and course code. */
+  caPercent: Record<number, Record<string, number>>;
+  /** "What got in the way?" answers per finished semester. */
+  reflections: Record<number, string[]>;
+  reviewed: boolean;
+  timetable: Timetable | null;
+  /** Check-ins: week key ("2026-W51") -> study block id -> answer. */
+  checkins: Record<string, Record<string, CheckIn>>;
+  /** Planned sessions per week, recorded when the student sees that week's plan. */
+  weekLog: Record<string, { planned: number; semester: number }>;
+  /** Paused stretches (vacation, strikes, emergencies), as week keys; `to` null = still paused. */
+  pauses: { from: string; to: string | null }[];
+}
+
+export const emptyExtras: Extras = {
+  semesterTargets: {},
+  aimed: {},
+  caPercent: {},
+  reflections: {},
+  reviewed: false,
+  timetable: null,
+  checkins: {},
+  weekLog: {},
+  pauses: [],
+};
+
 /** The part of the state that is saved to the student's account. */
 export interface SyncedData {
   profile: Profile | null;
@@ -47,6 +92,7 @@ export interface SyncedData {
   overrides: Record<number, number>;
   /** Credit hours the student plans for a future semester, keyed by semester index. */
   plannedCredits: Record<number, number>;
+  extras: Extras;
 }
 
 interface AimrState extends SyncedData {
@@ -73,17 +119,39 @@ interface AimrState extends SyncedData {
   setCurrentCourses: (c: CurrentCourse[]) => void;
   updateCurrentCourse: (id: string, patch: Partial<CurrentCourse>) => void;
   /** Results day: saves final grades as results and moves the student to the next semester. */
-  finishSemester: (semester: number, grades: Record<string, string>, beatTarget?: boolean) => void;
+  finishSemester: (semester: number, grades: Record<string, string>, beatTarget?: boolean, target100?: number) => void;
   setTarget: (t: number | null) => void;
   setOverride: (semester: number, t: number | null) => void;
   /** Sets (or with null, clears) the credit hours planned for a semester. */
   setPlannedCredits: (semester: number, credits: number | null) => void;
   /** The current semester is over and its results are entered: move to the next semester. */
-  advanceSemester: (beatTarget?: boolean) => void;
+  advanceSemester: (beatTarget?: boolean, target100?: number) => void;
+  setTimetable: (t: Timetable) => void;
+  checkIn: (week: string, blockId: string, answer: CheckIn | null) => void;
+  logWeek: (week: string, planned: number, semester: number) => void;
+  pause: (week: string) => void;
+  resume: (week: string) => void;
+  setReflection: (semester: number, answers: string[]) => void;
+  markReviewed: () => void;
   reset: () => void;
 }
 
-const initial: SyncedData = { profile: null, courses: [], currentCourses: [], target100: null, overrides: {}, plannedCredits: {} };
+const initial: SyncedData = { profile: null, courses: [], currentCourses: [], target100: null, overrides: {}, plannedCredits: {}, extras: emptyExtras };
+
+function recordSemester(
+  e: Extras,
+  index: number,
+  target100: number | undefined,
+  aimed: Record<string, string>,
+  ca: Record<string, number>,
+): Extras {
+  return {
+    ...e,
+    semesterTargets: target100 === undefined ? e.semesterTargets : { ...e.semesterTargets, [index]: target100 },
+    aimed: Object.keys(aimed).length ? { ...e.aimed, [index]: aimed } : e.aimed,
+    caPercent: Object.keys(ca).length ? { ...e.caPercent, [index]: ca } : e.caPercent,
+  };
+}
 
 function nextSemester(p: Profile): Profile {
   return p.currentSemester === 1 ? { ...p, currentSemester: 2 } : { ...p, currentSemester: 1, currentLevel: p.currentLevel + 100 };
@@ -123,6 +191,7 @@ export function pickSynced(s: SyncedData): SyncedData {
     target100: s.target100,
     overrides: s.overrides,
     plannedCredits: s.plannedCredits ?? {},
+    extras: { ...emptyExtras, ...(s.extras ?? {}) },
   };
 }
 
@@ -133,6 +202,8 @@ export const useAimr = create<AimrState>()(
       const set: typeof rawSet = (partial) =>
         rawSet((s) => {
           const patch = typeof partial === "function" ? partial(s) : partial;
+          // Nothing changed: keep the same state, so nothing re-renders or re-syncs.
+          if (!patch || Object.keys(patch).length === 0) return s;
           return { ...patch, updatedAt: Date.now() };
         });
       return {
@@ -156,9 +227,13 @@ export const useAimr = create<AimrState>()(
       setCurrentCourses: (currentCourses) => set({ currentCourses }),
       updateCurrentCourse: (id, patch) =>
         set((s) => ({ currentCourses: s.currentCourses.map((c) => (c.id === id ? { ...c, ...patch } : c)) })),
-      finishSemester: (semester, grades, beatTarget = false) =>
+      finishSemester: (semester, grades, beatTarget = false, target100) =>
         set((s) => {
           if (!s.profile) return {};
+          const aimed = Object.fromEntries(s.currentCourses.filter((c) => c.targetGrade).map((c) => [c.code, c.targetGrade!]));
+          const ca = Object.fromEntries(
+            s.currentCourses.filter((c) => (c.caAssessed ?? 0) > 0).map((c) => [c.code, Math.round(((c.caEarned ?? 0) / c.caAssessed!) * 100)]),
+          );
           const added: StoredCourse[] = s.currentCourses
             .filter((c) => grades[c.id])
             .map((c) => ({ id: newId(), semester, code: c.code, credits: c.credits, grade: grades[c.id]! }));
@@ -175,6 +250,7 @@ export const useAimr = create<AimrState>()(
             profile: next,
             celebrateUntil: beatTarget ? endOfToday() : null,
             celebrateSemester: beatTarget ? semester : null,
+            extras: recordSemester(s.extras, semester, target100, aimed, ca),
           };
         }),
       setTarget: (target100) => set({ target100, overrides: {} }),
@@ -185,7 +261,7 @@ export const useAimr = create<AimrState>()(
           else plannedCredits[semester] = credits;
           return { plannedCredits };
         }),
-      advanceSemester: (beatTarget = false) =>
+      advanceSemester: (beatTarget = false, target100) =>
         set((s) => {
           if (!s.profile) return {};
           const p = s.profile;
@@ -195,7 +271,12 @@ export const useAimr = create<AimrState>()(
           const plannedCredits = { ...s.plannedCredits };
           delete plannedCredits[index];
           // This semester's registered courses and CA marks belong to the semester that just ended.
+          const aimed = Object.fromEntries(s.currentCourses.filter((c) => c.targetGrade).map((c) => [c.code, c.targetGrade!]));
+          const ca = Object.fromEntries(
+            s.currentCourses.filter((c) => (c.caAssessed ?? 0) > 0).map((c) => [c.code, Math.round(((c.caEarned ?? 0) / c.caAssessed!) * 100)]),
+          );
           return {
+            extras: recordSemester(s.extras, index, target100, aimed, ca),
             profile: nextSemester(p),
             currentCourses: [],
             overrides,
@@ -205,6 +286,27 @@ export const useAimr = create<AimrState>()(
             celebrateSemester: beatTarget ? index : null,
           };
         }),
+      setTimetable: (timetable) => set((s) => ({ extras: { ...s.extras, timetable } })),
+      checkIn: (week, blockId, answer) =>
+        set((s) => {
+          const weekMap = { ...(s.extras.checkins[week] ?? {}) };
+          if (answer === null) delete weekMap[blockId];
+          else weekMap[blockId] = answer;
+          return { extras: { ...s.extras, checkins: { ...s.extras.checkins, [week]: weekMap } } };
+        }),
+      logWeek: (week, planned, semester) =>
+        set((s) => {
+          const prev = s.extras.weekLog[week];
+          if (prev && prev.planned === planned && prev.semester === semester) return {};
+          return { extras: { ...s.extras, weekLog: { ...s.extras.weekLog, [week]: { planned, semester } } } };
+        }),
+      pause: (week) =>
+        set((s) => (s.extras.pauses.some((x) => x.to === null) ? {} : { extras: { ...s.extras, pauses: [...s.extras.pauses, { from: week, to: null }] } })),
+      resume: (week) =>
+        set((s) => ({ extras: { ...s.extras, pauses: s.extras.pauses.map((x) => (x.to === null ? { ...x, to: week } : x)) } })),
+      setReflection: (semester, answers) =>
+        set((s) => ({ extras: { ...s.extras, reflections: { ...s.extras.reflections, [semester]: answers } } })),
+      markReviewed: () => set((s) => (s.extras.reviewed ? {} : { extras: { ...s.extras, reviewed: true } })),
       setOverride: (semester, t) =>
         set((s) => {
           const overrides = { ...s.overrides };
@@ -217,13 +319,14 @@ export const useAimr = create<AimrState>()(
     },
     {
       name: "aimr",
-      version: 3,
+      version: 4,
       storage: createJSONStorage(() => localStorage),
       migrate: (old, version) => {
         const s = old as Partial<AimrState>;
         let m = { ...s } as AimrState;
         if (version < 2) m = { ...m, updatedAt: Date.now(), syncedAt: null };
         if (version < 3) m = { ...m, plannedCredits: m.plannedCredits ?? {} };
+        if (version < 4) m = { ...m, extras: { ...emptyExtras, ...(m.extras ?? {}) } };
         return m;
       },
     },

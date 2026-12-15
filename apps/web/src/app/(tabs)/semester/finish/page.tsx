@@ -9,6 +9,7 @@ import { useAimr } from "@/lib/store";
 const GRADES = RULES.grades.map((g) => g.grade);
 
 interface Outcome {
+  index: number;
   label: string;
   gpa: number;
   gpaText: string;
@@ -78,7 +79,8 @@ export default function Finish() {
             </div>
           </dl>
         </Card>
-        <ButtonLink href="/plan" className="mt-4 w-full">See my updated plan</ButtonLink>
+        <ButtonLink href={`/plan/review?s=${outcome.index}`} className="mt-4 w-full">See your semester review</ButtonLink>
+        <ButtonLink href="/plan" variant="secondary" className="mt-2 w-full">See my updated plan</ButtonLink>
         <ButtonLink href="/semester" variant="secondary" className="mt-2 w-full">Set up next semester</ButtonLink>
       </div>
     );
@@ -105,6 +107,7 @@ export default function Finish() {
     const target100 = s.plan?.semesters[0]?.target100;
     const beat = target100 !== undefined && atLeast(t, target100);
     setOutcome({
+      index: current!.index,
       label: semesterLabel(profile!, current!.index),
       gpa: t.points10 / 10 / t.credits,
       gpaText: formatGpa(t),
@@ -113,7 +116,7 @@ export default function Finish() {
       oldCgpa: s.cgpa,
       beat,
     });
-    finishSemester(current!.index, grades, beat);
+    finishSemester(current!.index, grades, beat, target100);
     window.scrollTo({ top: 0 });
   }
 

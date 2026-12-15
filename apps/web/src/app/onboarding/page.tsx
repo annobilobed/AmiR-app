@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { ProgrammeInput } from "@/components/programme-input";
+import { QuickCheck } from "@/components/quick-check";
 import { Button, Field, inputClass } from "@/components/ui";
 import { completedSemesters } from "@/lib/academic";
 import { useAimr, type Profile } from "@/lib/store";
@@ -45,6 +46,9 @@ function Welcome({ onStart }: { onStart: () => void }) {
               </li>
             ))}
           </ul>
+          <div className="mt-7 lg:max-w-md">
+            <QuickCheck onStart={onStart} />
+          </div>
           <div className="mt-10 hidden space-y-3 lg:block lg:max-w-sm">
             <Button variant="light" className="w-full" onClick={onStart}>
               Get started

@@ -2,6 +2,7 @@
 
 import { atLeast, formatGpa, tally } from "@aimr/engine";
 import { CircleCheck, Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Badge, Button, ButtonLink, Card, PageHeader, inputClass } from "@/components/ui";
 import { RULES, completedSemesters, fmt100, semesterLabel, summarise, toResults, totalSemesters } from "@/lib/academic";
@@ -85,6 +86,7 @@ function CourseRow({ c }: { c: StoredCourse }) {
 
 /** The semester the student is in now: add its grades when results are out, then move on. */
 interface Finished {
+  index: number;
   label: string;
   gpa: string;
   target100?: number;
@@ -139,9 +141,9 @@ function CurrentSemester({ target100, onFinished }: { target100?: number; onFini
               onClick={() => {
                 // Compared exactly, like the rest of the engine: gold only when the target is met.
                 const beat = target100 !== undefined && t.credits > 0 && atLeast(t, target100);
-                advance(beat);
+                advance(beat, target100);
                 setConfirming(false);
-                onFinished({ label, gpa: formatGpa(t), target100, beat });
+                onFinished({ index, label, gpa: formatGpa(t), target100, beat });
               }}
             >
               Yes, move on
@@ -189,7 +191,10 @@ export default function Results() {
               ? "Your CGPA is updated."
               : finished.beat
                 ? `You beat your target of ${fmt100(finished.target100)}. That extra is a buffer for the semesters ahead.`
-                : `Your target was ${fmt100(finished.target100)}. Your remaining targets have been re-spread so your goal is still within reach.`}
+                : `Your target was ${fmt100(finished.target100)}. Your remaining targets have been re-spread so your goal is still within reach.`}{" "}
+            <Link href={`/plan/review?s=${finished.index}`} className="font-semibold underline underline-offset-2">
+              See your semester review
+            </Link>
           </span>
         </p>
       )}
@@ -199,7 +204,14 @@ export default function Results() {
           <Card key={sem.index}>
             <div className="mb-2 flex items-baseline justify-between">
               <h2 className="font-display font-semibold">{sem.label}</h2>
-              <span className="text-sm text-ink-soft">{sem.tally.credits ? `GPA ${sem.gpa}` : "No courses yet"}</span>
+              <span className="flex items-baseline gap-3 text-sm text-ink-soft">
+                {sem.tally.credits ? `GPA ${sem.gpa}` : "No courses yet"}
+                {sem.tally.credits > 0 && (
+                  <Link href={`/plan/review?s=${sem.index}`} className="inline-flex min-h-9 items-center font-semibold text-brand-purple">
+                    Review
+                  </Link>
+                )}
+              </span>
             </div>
             {sem.courses.length > 0 && (
               <ul className="divide-y divide-line">

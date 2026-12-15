@@ -18,7 +18,7 @@ const fake = {
 vi.mock("@/lib/supabase", () => ({ accountsEnabled: true, supabase: () => fake }));
 vi.stubGlobal("navigator", { onLine: true });
 
-const { useAimr } = await import("@/lib/store");
+const { useAimr, emptyExtras } = await import("@/lib/store");
 const { __test, resolveChoice } = await import("@/lib/sync");
 
 const profile = { name: "Ama", university: "ucc" as const, programme: "BSc", entryLevel: 100, programmeYears: 4, currentLevel: 200, currentSemester: 1 as const, creditsPerSemester: 18 };
@@ -29,6 +29,7 @@ const data = (code: string): SyncedData => ({
   target100: 360,
   overrides: {},
   plannedCredits: {},
+  extras: emptyExtras,
 });
 const signIn = () => __test.update({ session: { user: { id: "u1", email: "a@b.c" } } as never, status: "signed-out", remote: null });
 
